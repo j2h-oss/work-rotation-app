@@ -1,0 +1,1341 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>근무 편성 및 근태 정보</title>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700;900&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    :root {
+      --bg: #0a0e1a; --card: #141824; --border: #1f2937;
+      --primary: #3b82f6; --accent: #ec4899; --success: #10b981;
+      --leave-color: #84cc16; --text: #f3f4f6; --text-dim: #6b7280;
+      --shift-day: #fbbf24; --shift-night: #6366f1; --shift-off: #6b7280;
+    }
+    html, body { font-family: 'Noto Sans KR', sans-serif; background: var(--bg); color: var(--text); height: 100%; overflow-x: hidden; font-size: 14px; }
+    #root { height: 100%; }
+    
+    .upload { display: flex; align-items: center; justify-content: center; height: 100vh; padding: 1rem; }
+    .upload-box { background: var(--card); border: 2px dashed var(--border); border-radius: 12px; padding: 2rem; text-align: center; width: 100%; max-width: 400px; }
+    .upload-box h2 { font-size: 1.4rem; margin-bottom: 0.5rem; color: var(--primary); }
+    .upload-box p { color: var(--text-dim); margin-bottom: 1.5rem; font-size: 0.9rem; }
+    .file-btn { position: relative; display: inline-block; }
+    .file-btn input { position: absolute; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+    .file-btn label { display: block; padding: 0.8rem 1.5rem; background: var(--primary); color: white; border-radius: 8px; font-weight: 600; cursor: pointer; }
+    
+    .login { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 1rem; }
+    .login-box { background: var(--card); border-radius: 12px; padding: 1.5rem; width: 100%; max-width: 400px; }
+    .login-box h1 { font-size: 1.6rem; margin-bottom: 0.3rem; color: var(--primary); font-weight: 900; }
+    .login-box p { color: var(--text-dim); margin-bottom: 1.5rem; font-size: 0.85rem; }
+    .role-tabs { display: flex; gap: 0.5rem; margin-bottom: 1.5rem; }
+    .role-tab { flex: 1; padding: 0.7rem; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text-dim); font-weight: 600; cursor: pointer; transition: all 0.2s; font-family: inherit; font-size: 0.9rem; }
+    .role-tab.active { background: var(--primary); color: white; border-color: var(--primary); }
+    .form-group { margin-bottom: 1rem; }
+    .form-group label { display: block; margin-bottom: 0.4rem; font-weight: 600; font-size: 0.85rem; }
+    .form-group input, .form-group select { width: 100%; padding: 0.7rem; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 0.9rem; font-family: inherit; }
+    .form-group input:focus, .form-group select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1); }
+    .password-hint { font-size: 0.75rem; color: var(--text-dim); margin-top: 0.3rem; }
+    .error-msg { color: #ef4444; font-size: 0.8rem; margin-top: 0.3rem; }
+    .checkbox { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 1rem; font-size: 0.85rem; }
+    .checkbox input { width: 16px; height: 16px; }
+    .btn { width: 100%; padding: 0.8rem; background: var(--primary); border: none; border-radius: 6px; color: white; font-weight: 600; cursor: pointer; font-family: inherit; transition: opacity 0.2s; }
+    .btn:hover { opacity: 0.9; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .reset-link { text-align: center; margin-top: 1rem; }
+    .reset-link button { background: none; border: none; color: var(--primary); text-decoration: underline; cursor: pointer; font-size: 0.85rem; font-family: inherit; }
+    
+    .app { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+    .header { background: var(--card); border-bottom: 1px solid var(--border); padding: 0.6rem 0.8rem; flex-shrink: 0; }
+    .header-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
+    .header-left { flex: 1; }
+    .part-selector { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; padding: 0.3rem 0.6rem; border-radius: 6px; transition: background 0.2s; }
+    .part-selector:hover { background: var(--bg); }
+    .part-selector h1 { font-size: 1.3rem; font-weight: 900; margin: 0; }
+    .header-right { display: flex; gap: 0.5rem; align-items: center; }
+    .user-info { text-align: right; }
+    .user-name { font-size: 0.85rem; font-weight: 600; }
+    .role-badge { display: inline-block; padding: 0.1rem 0.4rem; background: var(--accent); color: white; border-radius: 3px; font-size: 0.65rem; margin-left: 0.3rem; font-weight: 700; }
+    .btn-logout { padding: 0.4rem 0.7rem; background: var(--bg); border: 1px solid var(--border); border-radius: 5px; color: var(--text); font-size: 0.75rem; font-weight: 600; cursor: pointer; font-family: inherit; }
+    .admin-controls { display: flex; gap: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--border); }
+    .btn-edit-mode { flex: 1; padding: 0.5rem; background: var(--success); border: none; border-radius: 5px; color: white; font-weight: 600; font-size: 0.8rem; cursor: pointer; font-family: inherit; }
+    .btn-edit-mode.active { background: var(--accent); }
+    
+    .date-bar { background: var(--card); border-bottom: 1px solid var(--border); padding: 0.6rem 0.8rem; display: flex; gap: 0.5rem; align-items: center; flex-shrink: 0; }
+    .date-display { flex: 1; padding: 0.5rem; background: var(--bg); border: 1px solid var(--border); border-radius: 5px; font-size: 1.1rem; font-weight: 700; cursor: pointer; transition: background 0.2s; }
+    .date-display:hover { background: var(--border); }
+    .date-bar button { padding: 0.5rem 0.8rem; background: var(--primary); border: none; border-radius: 5px; color: white; font-weight: 600; font-size: 0.8rem; cursor: pointer; font-family: inherit; white-space: nowrap; }
+    
+    .content { flex: 1; overflow-y: auto; padding: 0.6rem 0.8rem; -webkit-overflow-scrolling: touch; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; margin-bottom: 0.8rem; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 0.5rem; cursor: pointer; position: relative; transition: all 0.2s; min-height: 85px; display: flex; flex-direction: column; }
+    .card:active { transform: scale(0.98); }
+    .card.highlight { border-color: var(--accent); background: linear-gradient(135deg, var(--card), rgba(236, 72, 153, 0.05)); }
+    .card-number { position: absolute; top: 0.4rem; right: 0.4rem; font-size: 1.1rem; color: var(--text-dim); font-weight: 700; }
+    .card-site { font-size: 1rem; font-weight: 700; margin-bottom: 0.3rem; padding-right: 28px; line-height: 1.2; }
+    .card-worker { font-size: 1.1rem; color: var(--primary); font-weight: 700; margin-bottom: 0.3rem; }
+    .card-worker.on-leave { color: var(--leave-color); }
+    .card-status { display: inline-flex; align-items: center; gap: 0.2rem; padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.7rem; font-weight: 600; margin-top: auto; }
+    .status-rotating { background: rgba(59, 130, 246, 0.15); color: var(--primary); }
+    .status-fixed { background: rgba(251, 146, 60, 0.15); color: #fb923c; }
+    .status-vacant { background: rgba(107, 114, 128, 0.15); color: var(--text-dim); }
+    
+    .leave-section { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
+    .leave-header { background: var(--card); border-radius: 8px; padding: 0.8rem; border: 1px solid var(--border); margin-bottom: 0.5rem; text-align: center; }
+    .leave-header h3 { font-size: 1rem; font-weight: 700; margin: 0; }
+    .leave-box { background: var(--card); border-radius: 8px; padding: 0.7rem; border: 1px solid var(--border); }
+    .leave-box h3 { font-size: 0.9rem; margin-bottom: 0.6rem; font-weight: 700; color: var(--text-dim); }
+    .leave-list { display: flex; flex-direction: column; gap: 0.4rem; }
+    .leave-item { padding: 0.5rem; background: var(--bg); border-radius: 5px; display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; }
+    .leave-info { flex: 1; min-width: 0; }
+    .leave-type { font-weight: 700; color: var(--leave-color); font-size: 0.8rem; margin-bottom: 0.1rem; }
+    .leave-details { color: var(--text-dim); font-size: 0.7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .leave-badge { padding: 0.25rem 0.4rem; background: var(--primary); color: white; border-radius: 4px; font-weight: 700; font-size: 0.65rem; flex-shrink: 0; }
+    
+    .modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.8); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    .modal-content { background: var(--card); border-radius: 12px; width: 100%; max-width: 400px; max-height: 90vh; overflow-y: auto; }
+    .modal-header { padding: 1rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: var(--card); z-index: 1; }
+    .modal-header h2 { font-size: 1.1rem; font-weight: 700; }
+    .modal-close { background: none; border: none; color: var(--text); font-size: 1.5rem; cursor: pointer; padding: 0.3rem; line-height: 1; }
+    .modal-body { padding: 1rem; }
+    
+    .calendar-modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: var(--bg); z-index: 1000; display: flex; flex-direction: column; }
+    .month-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.6rem; }
+    .month-nav button { padding: 0.4rem 0.8rem; background: var(--card); border: 1px solid var(--border); border-radius: 5px; color: var(--text); font-weight: 600; cursor: pointer; font-family: inherit; font-size: 0.85rem; }
+    .month-nav h3 { font-size: 1rem; font-weight: 700; }
+    
+    .cal-header { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-bottom: 3px; }
+    .cal-day-name { text-align: center; font-weight: 700; color: var(--text-dim); padding: 0.4rem; font-size: 0.75rem; }
+    .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+    .cal-day { aspect-ratio: 0.65; background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 0.4rem 0.3rem; cursor: pointer; display: flex; flex-direction: column; font-size: 0.7rem; position: relative; overflow: hidden; }
+    .cal-day:active { opacity: 0.8; }
+    .cal-day.has-leave { border-color: var(--accent); border-width: 2px; }
+    .cal-day.disabled { opacity: 0.3; pointer-events: none; }
+    .cal-day.shift-주 { background: linear-gradient(135deg, rgba(251, 191, 36, 0.15), rgba(251, 191, 36, 0.05)); }
+    .cal-day.shift-야 { background: linear-gradient(135deg, rgba(99, 102, 241, 0.15), rgba(99, 102, 241, 0.05)); }
+    .cal-day.shift-비 { background: linear-gradient(135deg, rgba(107, 114, 128, 0.15), rgba(107, 114, 128, 0.05)); }
+    .cal-num { font-weight: 700; font-size: 0.85rem; margin-bottom: 0.2rem; }
+    .cal-shift { font-size: 0.7rem; font-weight: 700; padding: 0.15rem 0.3rem; border-radius: 3px; margin-bottom: 0.2rem; text-align: center; }
+    .shift-주 .cal-shift { background: var(--shift-day); color: #000; }
+    .shift-야 .cal-shift { background: var(--shift-night); color: white; }
+    .shift-비 .cal-shift { background: var(--shift-off); color: white; }
+    .cal-site { font-size: 0.65rem; color: var(--text-dim); margin-bottom: 0.2rem; line-height: 1.1; word-break: keep-all; }
+    .cal-leave { font-size: 0.6rem; color: var(--leave-color); font-weight: 700; margin-top: auto; line-height: 1.1; word-break: keep-all; }
+    
+    .form { margin-top: 0.8rem; padding: 0.8rem; background: var(--card); border-radius: 8px; border: 1px solid var(--border); }
+    .form h4 { margin-bottom: 0.6rem; font-size: 0.9rem; }
+    .form select, .form input, .form textarea { width: 100%; padding: 0.6rem; background: var(--bg); border: 1px solid var(--border); border-radius: 5px; color: var(--text); font-size: 0.85rem; font-family: inherit; margin-bottom: 0.5rem; }
+    .form textarea { min-height: 60px; resize: vertical; }
+    .form-btns { display: flex; gap: 0.4rem; }
+    .form-btns button { flex: 1; padding: 0.6rem; border: none; border-radius: 5px; color: white; font-weight: 600; cursor: pointer; font-family: inherit; font-size: 0.85rem; }
+    .btn-save { background: var(--success); }
+    .btn-delete { background: #ef4444; }
+    .btn-cancel { background: var(--bg); border: 1px solid var(--border); color: var(--text); }
+    
+    .edit-modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: var(--bg); z-index: 1001; display: flex; flex-direction: column; }
+    .edit-list { display: flex; flex-direction: column; gap: 0.5rem; }
+    .edit-card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 0.8rem; }
+    .edit-card-title { font-weight: 700; font-size: 0.95rem; margin-bottom: 0.5rem; }
+    .edit-card-controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.3rem; margin-bottom: 0.5rem; }
+    .status-btn { padding: 0.4rem 0.6rem; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text-dim); font-size: 0.7rem; font-weight: 600; cursor: pointer; font-family: inherit; }
+    .status-btn.active { border-color: var(--primary); background: var(--primary); color: white; }
+    .worker-select { width: 100%; padding: 0.5rem; background: var(--bg); border: 1px solid var(--border); border-radius: 5px; color: var(--text); font-size: 0.85rem; font-family: inherit; }
+    .date-input-group { display: flex; gap: 0.3rem; margin-top: 0.5rem; }
+    .date-input-group input { flex: 1; padding: 0.5rem; background: var(--bg); border: 1px solid var(--border); border-radius: 5px; color: var(--text); font-size: 0.75rem; font-family: inherit; }
+    .date-input-group button { padding: 0.5rem 0.8rem; background: var(--success); border: none; border-radius: 5px; color: white; font-weight: 600; font-size: 0.75rem; cursor: pointer; font-family: inherit; }
+    
+    .part-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
+    .part-option { padding: 1rem; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; text-align: center; font-weight: 600; transition: all 0.2s; }
+    .part-option:hover { border-color: var(--primary); background: var(--card); }
+    .part-option.active { border-color: var(--primary); background: var(--primary); color: white; }
+    
+    .date-picker { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.3rem; margin-top: 1rem; }
+    .date-picker-day { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; font-size: 0.9rem; transition: all 0.2s; }
+    .date-picker-day:hover { border-color: var(--primary); background: var(--card); }
+    .date-picker-day.selected { border-color: var(--primary); background: var(--primary); color: white; }
+    .date-picker-day.disabled { opacity: 0.3; pointer-events: none; }
+    .empty { text-align: center; padding: 2rem 1rem; color: var(--text-dim); }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    const LEAVE_TYPES = [
+      "연차", "전반차", "후반차", "자녀휴가", "가족휴가", "초과근무", "보상휴가",
+      "경조휴가", "병가휴가", "공가", "전공가", "후공가", "전반후공", "전공후반",
+      "육아휴직", "질병휴직", "출산휴가", "배출휴가", "특별휴가", "산재휴가",
+      "교육", "기타"
+    ];
+
+    const PRIORITIES = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th"];
+
+    const SHIFT_PATTERNS = {
+      "1파트": ["주", "주", "야", "야", "비", "비"],
+      "2파트": ["주", "주", "야", "야", "비", "비"],
+      "3파트": ["주", "주", "야", "야", "비", "비"]
+    };
+
+    // 일반 숫자 사용 (1, 2, 3...)
+
+    const validatePassword = (password) => {
+      if (password.length < 5) return false;
+      const hasSpecial = /[!@#$%^&*(),.?":{}|<>]/.test(password);
+      const hasLetter = /[a-zA-Z]/.test(password);
+      const hasNumber = /[0-9]/.test(password);
+      return hasSpecial && hasLetter && hasNumber;
+    };
+
+    function App() {
+      const [excelData, setExcelData] = useState(null);
+      const [users, setUsers] = useState([]);
+      const [workers, setWorkers] = useState([]);
+      const [passwords, setPasswords] = useState({});
+      const [workerChanges, setWorkerChanges] = useState({});
+      const [isLoggedIn, setIsLoggedIn] = useState(false);
+      const [currentUser, setCurrentUser] = useState(null);
+      const [rememberMe, setRememberMe] = useState(false);
+      const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+      const [selectedWorker, setSelectedWorker] = useState(null);
+      const [showCalendar, setShowCalendar] = useState(false);
+      const [showEditMode, setShowEditMode] = useState(false);
+      const [showPartSelector, setShowPartSelector] = useState(false);
+      const [showDatePicker, setShowDatePicker] = useState(false);
+      const [showPasswordReset, setShowPasswordReset] = useState(false);
+      const [leaves, setLeaves] = useState({});
+
+      const handleFileUpload = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          try {
+            const workbook = XLSX.read(event.target.result, { type: 'binary' });
+            
+            // Workers 시트 - OOG 표기 수정
+            const workersSheet = workbook.Sheets['Workers'];
+            let workersData = XLSX.utils.sheet_to_json(workersSheet);
+            
+            // 근무지명에서 "_" 제거
+            workersData = workersData.map(w => ({
+              ...w,
+              근무지명: w.근무지명 ? w.근무지명.replace(/_/g, ' ').replace(/\s+/g, '') : w.근무지명
+            }));
+            
+            // raw 시트 - 헤더는 2행(index 1)
+            const rawSheet = workbook.Sheets['raw'];
+            const rawDataRaw = XLSX.utils.sheet_to_json(rawSheet, { header: 1 });
+            
+            // 2행이 실제 헤더
+            const headers = rawDataRaw[1];
+            const rawData = rawDataRaw.slice(2).map(row => {
+              const obj = {};
+              headers.forEach((header, idx) => {
+                obj[header] = row[idx];
+              });
+              return obj;
+            }).filter(row => row['근무자명']);
+            
+            console.log('Loaded users:', rawData);
+            console.log('Loaded workers:', workersData);
+            
+            setWorkers(workersData);
+            setUsers(rawData);
+            setExcelData({ workers: workersData, users: rawData });
+          } catch (error) {
+            alert('엑셀 파일 읽기 실패: ' + error.message);
+          }
+        };
+        reader.readAsBinaryString(file);
+      };
+
+      useEffect(() => {
+        const savedUser = localStorage.getItem('workRotationUser');
+        const savedExcel = localStorage.getItem('workRotationExcel');
+        const savedPasswords = localStorage.getItem('workRotationPasswords');
+        const savedLeaves = localStorage.getItem('workRotationLeaves');
+        const savedWorkerChanges = localStorage.getItem('workRotationWorkerChanges');
+        
+        if (savedExcel) {
+          const data = JSON.parse(savedExcel);
+          setExcelData(data);
+          setWorkers(data.workers);
+          setUsers(data.users);
+        }
+
+        if (savedPasswords) {
+          setPasswords(JSON.parse(savedPasswords));
+        }
+
+        if (savedLeaves) {
+          setLeaves(JSON.parse(savedLeaves));
+        }
+
+        if (savedWorkerChanges) {
+          setWorkerChanges(JSON.parse(savedWorkerChanges));
+        }
+        
+        if (savedUser && savedExcel) {
+          const user = JSON.parse(savedUser);
+          setCurrentUser(user);
+          setIsLoggedIn(true);
+        }
+      }, []);
+
+      useEffect(() => {
+        if (excelData) {
+          localStorage.setItem('workRotationExcel', JSON.stringify(excelData));
+        }
+      }, [excelData]);
+
+      useEffect(() => {
+        localStorage.setItem('workRotationPasswords', JSON.stringify(passwords));
+      }, [passwords]);
+
+      useEffect(() => {
+        localStorage.setItem('workRotationLeaves', JSON.stringify(leaves));
+      }, [leaves]);
+
+      useEffect(() => {
+        localStorage.setItem('workRotationWorkerChanges', JSON.stringify(workerChanges));
+      }, [workerChanges]);
+
+      const handleLogin = (name, password, isAdminLogin, part, area) => {
+        if (!name.trim()) {
+          alert('이름을 입력하세요.');
+          return false;
+        }
+
+        const userInfo = users.find(u => u['근무자명'] === name);
+        const role = userInfo ? userInfo['직책'] : null;
+        const isAdmin = ['파트장', '섹터장', '팀장'].includes(role);
+
+        console.log('Login attempt:', { name, userInfo, role, isAdmin });
+
+        if (isAdminLogin) {
+          if (!isAdmin) {
+            alert('관리자가 아닙니다.');
+            return false;
+          }
+
+          if (!validatePassword(password)) {
+            alert('비밀번호는 특수문자, 영문, 숫자를 포함한 5자리 이상이어야 합니다.');
+            return false;
+          }
+
+          if (passwords[name]) {
+            if (passwords[name] !== password) {
+              alert('비밀번호가 일치하지 않습니다.');
+              return false;
+            }
+          } else {
+            setPasswords(prev => ({ ...prev, [name]: password }));
+          }
+
+          let assignedPart = part;
+          let assignedArea = area;
+
+          if (role === '팀장') {
+            const today = new Date();
+            const baseDate = new Date('2025-12-30');
+            const daysDiff = Math.floor((today - baseDate) / (1000 * 60 * 60 * 24));
+            const dayShiftPart = (Math.floor(daysDiff / 6) % 3) + 1;
+            assignedPart = `${dayShiftPart}파트`;
+            assignedArea = '동편';
+          } else if (role === '파트장') {
+            assignedPart = userInfo['파트'];
+            assignedArea = '동편';
+          }
+
+          const user = {
+            name,
+            empNo: userInfo['번호'] || 'ADMIN',
+            part: assignedPart,
+            area: assignedArea,
+            role,
+            isAdmin: true
+          };
+
+          setCurrentUser(user);
+          setIsLoggedIn(true);
+
+          if (rememberMe) {
+            localStorage.setItem('workRotationUser', JSON.stringify(user));
+          }
+
+          return true;
+        } else {
+          if (isAdmin) {
+            alert('관리자는 관리자 탭에서 로그인해주세요.');
+            return false;
+          }
+
+          const workerInfo = workers.find(w => w.근무자명 === name);
+          if (!workerInfo) {
+            alert('근무 정보를 찾을 수 없습니다.');
+            return false;
+          }
+
+          const user = {
+            name,
+            empNo: userInfo['번호'],
+            part: workerInfo.근무파트,
+            area: workerInfo.근무지구역,
+            role: '팀원',
+            isAdmin: false
+          };
+
+          setCurrentUser(user);
+          setIsLoggedIn(true);
+
+          if (rememberMe) {
+            localStorage.setItem('workRotationUser', JSON.stringify(user));
+          }
+
+          return true;
+        }
+      };
+
+      const handlePasswordReset = (name, masterPassword) => {
+        if (masterPassword !== '1234') {
+          alert('마스터 비밀번호가 틀렸습니다.');
+          return false;
+        }
+
+        setPasswords(prev => {
+          const newPasswords = { ...prev };
+          delete newPasswords[name];
+          return newPasswords;
+        });
+
+        alert(`${name}님의 비밀번호가 리셋되었습니다. 다시 로그인하여 새 비밀번호를 설정하세요.`);
+        setShowPasswordReset(false);
+        return true;
+      };
+
+      const handleLogout = () => {
+        setIsLoggedIn(false);
+        setCurrentUser(null);
+        localStorage.removeItem('workRotationUser');
+      };
+
+      const getWorkerForDate = (worksite, date) => {
+        const changes = workerChanges[`${worksite.근무지구역}_${worksite.근무파트}_${worksite.근무지순서}`] || [];
+        
+        let effectiveWorker = worksite.근무자명;
+        
+        for (const change of changes) {
+          if (date >= change.date) {
+            effectiveWorker = change.worker;
+          } else {
+            break;
+          }
+        }
+        
+        return effectiveWorker;
+      };
+
+      const calculateWorksiteRotation = (worker, date) => {
+        const baseDate = new Date('2025-12-30');
+        const targetDate = new Date(date);
+        const daysDiff = Math.floor((targetDate - baseDate) / (1000 * 60 * 60 * 24));
+        
+        const rotationCycle = 6;
+        const cyclesPassed = Math.floor(daysDiff / rotationCycle);
+        
+        let currentOrder = worker.근무지순서;
+        
+        for (let i = 0; i < cyclesPassed; i++) {
+          const currentWorker = workers.find(w => 
+            w.근무지순서 === currentOrder && 
+            w.근무파트 === worker.근무파트 && 
+            w.근무지구역 === worker.근무지구역
+          );
+          if (currentWorker) {
+            currentOrder = currentWorker.다음근무지;
+          }
+        }
+        
+        const currentWorksite = workers.find(w => 
+          w.근무지순서 === currentOrder && 
+          w.근무파트 === worker.근무파트 && 
+          w.근무지구역 === worker.근무지구역
+        );
+        return currentWorksite;
+      };
+
+      const calculateShift = (part, date) => {
+        const baseDate = new Date('2025-12-30');
+        const targetDate = new Date(date);
+        const daysDiff = Math.floor((targetDate - baseDate) / (1000 * 60 * 60 * 24));
+        
+        const pattern = SHIFT_PATTERNS[part];
+        return pattern[daysDiff % pattern.length];
+      };
+
+      const getDateSchedule = () => {
+        if (!currentUser || !workers.length) return [];
+        
+        if (!currentUser.part) return [];
+        
+        return workers
+          .filter(w => w.근무파트 === currentUser.part && w.근무지구역 === currentUser.area)
+          .sort((a, b) => a.근무지순서 - b.근무지순서)
+          .map(worker => {
+            const currentWorksite = calculateWorksiteRotation(worker, selectedDate);
+            const shift = calculateShift(worker.근무파트, selectedDate);
+            const effectiveWorker = getWorkerForDate(worker, selectedDate);
+            const leaveKey = `${selectedDate}_${effectiveWorker}`;
+            const leave = leaves[leaveKey];
+            
+            return {
+              ...worker,
+              currentWorksite: currentWorksite?.근무지명 || worker.근무지명,
+              effectiveWorker,
+              shift,
+              leave
+            };
+          });
+      };
+
+      const getTodayLeaves = () => {
+        if (!currentUser || !currentUser.part) return [];
+        
+        const partWorkers = workers.filter(w => w.근무파트 === currentUser.part);
+        
+        return partWorkers
+          .map(worker => {
+            const effectiveWorker = getWorkerForDate(worker, selectedDate);
+            const leaveKey = `${selectedDate}_${effectiveWorker}`;
+            const leave = leaves[leaveKey];
+            if (leave) {
+              return {
+                worker: effectiveWorker,
+                area: worker.근무지구역,
+                ...leave
+              };
+            }
+            return null;
+          })
+          .filter(Boolean)
+          .sort((a, b) => {
+            const priorityOrder = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th"];
+            return priorityOrder.indexOf(a.priority) - priorityOrder.indexOf(b.priority);
+          });
+      };
+
+      const generateMonthSchedule = (worker, year, month) => {
+        const schedule = [];
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        
+        for (let day = 1; day <= daysInMonth; day++) {
+          const date = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          const currentWorksite = calculateWorksiteRotation(worker, date);
+          const shift = calculateShift(worker.근무파트, date);
+          const effectiveWorker = getWorkerForDate(worker, date);
+          const leaveKey = `${date}_${effectiveWorker}`;
+          const leave = leaves[leaveKey];
+          
+          schedule.push({
+            day,
+            date,
+            worksite: currentWorksite?.근무지명 || worker.근무지명,
+            shift,
+            leave
+          });
+        }
+        
+        return schedule;
+      };
+
+      const saveLeave = (startDate, endDate, worker, leaveData) => {
+        const start = new Date(startDate);
+        const end = new Date(endDate);
+        
+        const newLeaves = { ...leaves };
+        
+        for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+          const dateStr = d.toISOString().split('T')[0];
+          const leaveKey = `${dateStr}_${worker}`;
+          newLeaves[leaveKey] = leaveData;
+        }
+        
+        setLeaves(newLeaves);
+      };
+
+      const deleteLeave = (startDate, endDate, worker) => {
+        const start = new Date(startDate);
+        const end = new Date(endDate);
+        
+        const newLeaves = { ...leaves };
+        
+        for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+          const dateStr = d.toISOString().split('T')[0];
+          const leaveKey = `${dateStr}_${worker}`;
+          delete newLeaves[leaveKey];
+        }
+        
+        setLeaves(newLeaves);
+      };
+
+      const updateWorkerStatus = (workerIndex, newStatus) => {
+        const updatedWorkers = [...workers];
+        updatedWorkers[workerIndex] = {
+          ...updatedWorkers[workerIndex],
+          근무지변동1: newStatus
+        };
+        setWorkers(updatedWorkers);
+        setExcelData(prev => ({
+          ...prev,
+          workers: updatedWorkers
+        }));
+      };
+
+      const updateWorkerAssignment = (worksite, newWorker, fromDate) => {
+        const key = `${worksite.근무지구역}_${worksite.근무파트}_${worksite.근무지순서}`;
+        const changes = workerChanges[key] || [];
+        
+        changes.push({ date: fromDate, worker: newWorker });
+        changes.sort((a, b) => a.date.localeCompare(b.date));
+        
+        setWorkerChanges(prev => ({
+          ...prev,
+          [key]: changes
+        }));
+      };
+
+      const changePart = (newPart, newArea) => {
+        setCurrentUser(prev => ({
+          ...prev,
+          part: newPart,
+          area: newArea
+        }));
+        setShowPartSelector(false);
+      };
+
+      if (!excelData) {
+        return (
+          <div className="upload">
+            <div className="upload-box">
+              <h2>📊 엑셀 업로드</h2>
+              <p>근무순환앱 파일을 선택하세요</p>
+              <div className="file-btn">
+                <input type="file" accept=".xlsx,.xls" onChange={handleFileUpload} />
+                <label>파일 선택</label>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      if (!isLoggedIn) {
+        return (
+          <LoginScreen
+            onLogin={handleLogin}
+            rememberMe={rememberMe}
+            setRememberMe={setRememberMe}
+            workers={workers}
+            users={users}
+            showPasswordReset={showPasswordReset}
+            setShowPasswordReset={setShowPasswordReset}
+            onPasswordReset={handlePasswordReset}
+          />
+        );
+      }
+
+      const schedule = getDateSchedule();
+      const todayLeaves = getTodayLeaves();
+
+      const firstColumnLeaves = todayLeaves.filter((_, idx) => idx % 2 === 0);
+      const secondColumnLeaves = todayLeaves.filter((_, idx) => idx % 2 === 1);
+
+      return (
+        <div className="app">
+          <div className="header">
+            <div className="header-top">
+              <div className="header-left">
+                <div className="part-selector" onClick={() => setShowPartSelector(true)}>
+                  <h1>{currentUser.part} · {currentUser.area}</h1>
+                  <span style={{fontSize: '0.8rem'}}>▼</span>
+                </div>
+              </div>
+              <div className="header-right">
+                <div className="user-info">
+                  <div className="user-name">
+                    {currentUser.name}
+                    <span className="role-badge">{currentUser.role}</span>
+                  </div>
+                </div>
+                <button className="btn-logout" onClick={handleLogout}>
+                  로그아웃
+                </button>
+              </div>
+            </div>
+            
+            {currentUser.isAdmin && (
+              <div className="admin-controls">
+                <button
+                  className={`btn-edit-mode ${showEditMode ? 'active' : ''}`}
+                  onClick={() => setShowEditMode(!showEditMode)}
+                >
+                  {showEditMode ? '✓ 편집 모드' : '⚙️ 편집 모드'}
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="date-bar">
+            <div className="date-display" onClick={() => setShowDatePicker(true)}>
+              {selectedDate}
+            </div>
+            <button onClick={() => setSelectedDate(new Date().toISOString().split('T')[0])}>
+              오늘
+            </button>
+          </div>
+
+          <div className="content">
+            <div className="grid">
+              {schedule.map((item, idx) => (
+                <div
+                  key={idx}
+                  className={`card ${item.effectiveWorker === currentUser.name ? 'highlight' : ''}`}
+                  onClick={() => {
+                    setSelectedWorker(item);
+                    setShowCalendar(true);
+                  }}
+                >
+                  <div className="card-number">
+                    {item.근무지순서}
+                  </div>
+                  <div className="card-site">{item.currentWorksite}</div>
+                  <div className={`card-worker ${item.leave ? 'on-leave' : ''}`}>
+                    {item.leave ? item.leave.type : item.effectiveWorker}
+                  </div>
+                  <div className={`card-status status-${
+                    item.근무지변동1 === '순환' ? 'rotating' : 
+                    item.근무지변동1 === '고정' ? 'fixed' : 'vacant'
+                  }`}>
+                    {item.근무지변동1 === '순환' && '🔀 '}
+                    {item.근무지변동1 === '고정' && '📌 '}
+                    {item.근무지변동1 === '공석' && '○ '}
+                    {item.근무지변동1}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {todayLeaves.length > 0 && (
+              <>
+                <div className="leave-header">
+                  <h3>{currentUser.part} 결원사항 &nbsp;&nbsp; 총 {todayLeaves.length}명 결원</h3>
+                </div>
+                <div className="leave-section">
+                  <div className="leave-box">
+                    <div className="leave-list">
+                      {firstColumnLeaves.map((leave, idx) => (
+                        <div key={idx} className="leave-item">
+                          <div className="leave-info">
+                            <div className="leave-type">{leave.type}</div>
+                            <div className="leave-details">
+                              {leave.worker} ({leave.area})
+                              {leave.memo && ` · ${leave.memo}`}
+                            </div>
+                          </div>
+                          <div className="leave-badge">{leave.priority}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {secondColumnLeaves.length > 0 && (
+                    <div className="leave-box">
+                      <div className="leave-list">
+                        {secondColumnLeaves.map((leave, idx) => (
+                          <div key={idx} className="leave-item">
+                            <div className="leave-info">
+                              <div className="leave-type">{leave.type}</div>
+                              <div className="leave-details">
+                                {leave.worker} ({leave.area})
+                                {leave.memo && ` · ${leave.memo}`}
+                              </div>
+                            </div>
+                            <div className="leave-badge">{leave.priority}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+
+          {showCalendar && selectedWorker && (
+            <CalendarModal
+              worker={selectedWorker}
+              onClose={() => setShowCalendar(false)}
+              generateMonthSchedule={generateMonthSchedule}
+              isAdmin={currentUser.isAdmin}
+              onSaveLeave={saveLeave}
+              onDeleteLeave={deleteLeave}
+            />
+          )}
+
+          {showEditMode && currentUser.isAdmin && (
+            <EditModeModal
+              workers={workers.filter(w => w.근무파트 === currentUser.part && w.근무지구역 === currentUser.area)}
+              onClose={() => setShowEditMode(false)}
+              onUpdateStatus={updateWorkerStatus}
+              onUpdateWorker={updateWorkerAssignment}
+              allWorkers={workers}
+              users={users}
+            />
+          )}
+
+          {showPartSelector && (
+            <PartSelectorModal
+              currentPart={currentUser.part}
+              currentArea={currentUser.area}
+              workers={workers}
+              onSelect={changePart}
+              onClose={() => setShowPartSelector(false)}
+            />
+          )}
+
+          {showDatePicker && (
+            <DatePickerModal
+              selectedDate={selectedDate}
+              onSelect={(date) => {
+                setSelectedDate(date);
+                setShowDatePicker(false);
+              }}
+              onClose={() => setShowDatePicker(false)}
+            />
+          )}
+        </div>
+      );
+    }
+
+    function LoginScreen({ onLogin, rememberMe, setRememberMe, workers, users, showPasswordReset, setShowPasswordReset, onPasswordReset }) {
+      const [isAdminTab, setIsAdminTab] = useState(false);
+      const [passwordError, setPasswordError] = useState('');
+      const [resetName, setResetName] = useState('');
+      const [resetMasterPassword, setResetMasterPassword] = useState('');
+
+      const adminUsers = users.filter(u => ['파트장', '섹터장', '팀장'].includes(u['직책']));
+
+      const handlePasswordChange = (e) => {
+        const password = e.target.value;
+        if (password && !validatePassword(password)) {
+          setPasswordError('특수문자, 영문, 숫자 포함 5자리 이상');
+        } else {
+          setPasswordError('');
+        }
+      };
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        const name = e.target.name.value.trim();
+        const password = isAdminTab ? e.target.password.value : '';
+        onLogin(name, password, isAdminTab, null, null);
+      };
+
+      const handleResetSubmit = (e) => {
+        e.preventDefault();
+        onPasswordReset(resetName, resetMasterPassword);
+      };
+
+      if (showPasswordReset) {
+        return (
+          <div className="login">
+            <div className="login-box">
+              <h1>비밀번호 리셋</h1>
+              <p>팀장 전용 기능</p>
+              <form onSubmit={handleResetSubmit}>
+                <div className="form-group">
+                  <label>리셋할 관리자 선택</label>
+                  <select
+                    value={resetName}
+                    onChange={(e) => setResetName(e.target.value)}
+                    required
+                  >
+                    <option value="">선택하세요</option>
+                    {adminUsers.map((user, idx) => (
+                      <option key={idx} value={user['근무자명']}>
+                        {user['근무자명']} ({user['직책']})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label>마스터 비밀번호</label>
+                  <input
+                    type="password"
+                    value={resetMasterPassword}
+                    onChange={(e) => setResetMasterPassword(e.target.value)}
+                    placeholder="1234"
+                    required
+                  />
+                </div>
+                <button type="submit" className="btn">
+                  비밀번호 리셋
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setShowPasswordReset(false)}
+                  style={{marginTop: '0.5rem', background: 'var(--bg)', border: '1px solid var(--border)'}}
+                >
+                  취소
+                </button>
+              </form>
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div className="login">
+          <div className="login-box">
+            <h1>근무 편성 및 근태 정보</h1>
+            <p>{isAdminTab ? '관리자 로그인' : '팀원 로그인'}</p>
+            
+            <div className="role-tabs">
+              <button
+                className={`role-tab ${!isAdminTab ? 'active' : ''}`}
+                onClick={() => setIsAdminTab(false)}
+              >
+                팀원
+              </button>
+              <button
+                className={`role-tab ${isAdminTab ? 'active' : ''}`}
+                onClick={() => setIsAdminTab(true)}
+              >
+                관리자
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit}>
+              <div className="form-group">
+                <label>이름</label>
+                <input
+                  type="text"
+                  name="name"
+                  required
+                  placeholder="이름을 입력하세요"
+                  autoComplete="off"
+                />
+              </div>
+              
+              {isAdminTab && (
+                <div className="form-group">
+                  <label>비밀번호</label>
+                  <input
+                    type="password"
+                    name="password"
+                    required
+                    placeholder="비밀번호 입력"
+                    onChange={handlePasswordChange}
+                    autoComplete="new-password"
+                  />
+                  <div className="password-hint">특수문자, 영문, 숫자 포함 5자리 이상</div>
+                  {passwordError && <div className="error-msg">{passwordError}</div>}
+                </div>
+              )}
+
+              <div className="checkbox">
+                <input
+                  type="checkbox"
+                  id="remember"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                />
+                <label htmlFor="remember">자동 로그인</label>
+              </div>
+              <button type="submit" className="btn" disabled={isAdminTab && !!passwordError}>
+                로그인
+              </button>
+            </form>
+
+            {isAdminTab && (
+              <div className="reset-link">
+                <button onClick={() => setShowPasswordReset(true)}>
+                  관리자 비밀번호 리셋 (팀장 전용)
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // CalendarModal, EditModeModal, PartSelectorModal, DatePickerModal components
+    // (이전 버전과 동일하므로 생략 - 파일 크기 제한으로 인해)
+    
+    function CalendarModal({ worker, onClose, generateMonthSchedule, isAdmin, onSaveLeave, onDeleteLeave }) {
+      const [currentMonth, setCurrentMonth] = useState(new Date());
+      const [selectedDay, setSelectedDay] = useState(null);
+      const [leaveForm, setLeaveForm] = useState({
+        type: '',
+        priority: '',
+        startDate: '',
+        endDate: '',
+        memo: ''
+      });
+
+      const year = currentMonth.getFullYear();
+      const month = currentMonth.getMonth();
+      const schedule = generateMonthSchedule(worker, year, month);
+      
+      const firstDay = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      
+      const calendarDays = [];
+      for (let i = 0; i < firstDay; i++) {
+        calendarDays.push(null);
+      }
+      for (let i = 0; i < daysInMonth; i++) {
+        calendarDays.push(schedule[i]);
+      }
+
+      const handleDayClick = (day) => {
+        if (!isAdmin || !day) return;
+        setSelectedDay(day);
+        if (day.leave) {
+          setLeaveForm({
+            type: day.leave.type,
+            priority: day.leave.priority,
+            startDate: day.date,
+            endDate: day.date,
+            memo: day.leave.memo || ''
+          });
+        } else {
+          setLeaveForm({
+            type: '',
+            priority: '',
+            startDate: day.date,
+            endDate: day.date,
+            memo: ''
+          });
+        }
+      };
+
+      const handleSaveLeave = () => {
+        if (!leaveForm.type || !leaveForm.priority || !leaveForm.startDate || !leaveForm.endDate) {
+          alert('모든 필수 항목을 입력해주세요.');
+          return;
+        }
+        onSaveLeave(leaveForm.startDate, leaveForm.endDate, worker.effectiveWorker || worker.근무자명, {
+          type: leaveForm.type,
+          priority: leaveForm.priority,
+          memo: leaveForm.memo
+        });
+        setSelectedDay(null);
+        setLeaveForm({ type: '', priority: '', startDate: '', endDate: '', memo: '' });
+      };
+
+      const handleDeleteLeave = () => {
+        if (confirm('삭제하시겠습니까?')) {
+          onDeleteLeave(leaveForm.startDate, leaveForm.endDate, worker.effectiveWorker || worker.근무자명);
+          setSelectedDay(null);
+          setLeaveForm({ type: '', priority: '', startDate: '', endDate: '', memo: '' });
+        }
+      };
+
+      return (
+        <div className="calendar-modal">
+          <div className="modal-header">
+            <h2>{worker.effectiveWorker || worker.근무자명}</h2>
+            <button className="modal-close" onClick={onClose}>×</button>
+          </div>
+          <div className="modal-body">
+            <div className="month-nav">
+              <button onClick={() => setCurrentMonth(new Date(year, month - 1, 1))}>←</button>
+              <h3>{year}년 {month + 1}월</h3>
+              <button onClick={() => setCurrentMonth(new Date(year, month + 1, 1))}>→</button>
+            </div>
+
+            <div className="cal-header">
+              {['일', '월', '화', '수', '목', '금', '토'].map(day => (
+                <div key={day} className="cal-day-name">{day}</div>
+              ))}
+            </div>
+
+            <div className="cal">
+              {calendarDays.map((day, idx) => (
+                <div
+                  key={idx}
+                  className={`cal-day ${!day ? 'disabled' : ''} ${day?.leave ? 'has-leave' : ''} ${day ? `shift-${day.shift}` : ''}`}
+                  onClick={() => handleDayClick(day)}
+                >
+                  {day && (
+                    <>
+                      <div className="cal-num">{day.day}</div>
+                      <div className="cal-shift">{day.shift}</div>
+                      <div className="cal-site">{day.worksite}</div>
+                      {day.leave && (
+                        <div className="cal-leave">{day.leave.type}</div>
+                      )}
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {isAdmin && selectedDay && (
+              <div className="form">
+                <h4>근태 등록/편집</h4>
+                <select
+                  value={leaveForm.type}
+                  onChange={(e) => setLeaveForm({ ...leaveForm, type: e.target.value })}
+                >
+                  <option value="">근태 구분</option>
+                  {LEAVE_TYPES.map(type => (
+                    <option key={type} value={type}>{type}</option>
+                  ))}
+                </select>
+                <select
+                  value={leaveForm.priority}
+                  onChange={(e) => setLeaveForm({ ...leaveForm, priority: e.target.value })}
+                >
+                  <option value="">순번</option>
+                  {PRIORITIES.map(p => (
+                    <option key={p} value={p}>{p}</option>
+                  ))}
+                </select>
+                <input
+                  type="date"
+                  value={leaveForm.startDate}
+                  onChange={(e) => setLeaveForm({ ...leaveForm, startDate: e.target.value })}
+                  placeholder="시작 날짜"
+                />
+                <input
+                  type="date"
+                  value={leaveForm.endDate}
+                  onChange={(e) => setLeaveForm({ ...leaveForm, endDate: e.target.value })}
+                  placeholder="종료 날짜"
+                />
+                <input
+                  type="text"
+                  placeholder="메모 (선택)"
+                  value={leaveForm.memo}
+                  onChange={(e) => setLeaveForm({ ...leaveForm, memo: e.target.value })}
+                />
+                <div className="form-btns">
+                  <button className="btn-save" onClick={handleSaveLeave}>적용</button>
+                  {selectedDay.leave && (
+                    <button className="btn-delete" onClick={handleDeleteLeave}>삭제</button>
+                  )}
+                  <button
+                    className="btn-cancel"
+                    onClick={() => {
+                      setSelectedDay(null);
+                      setLeaveForm({ type: '', priority: '', startDate: '', endDate: '', memo: '' });
+                    }}
+                  >
+                    취소
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    function EditModeModal({ workers, onClose, onUpdateStatus, onUpdateWorker, allWorkers, users }) {
+      const [changeDate, setChangeDate] = useState(new Date().toISOString().split('T')[0]);
+      const availableWorkers = users.filter(u => u['직책'] === '팀원').map(u => u['근무자명']);
+
+      return (
+        <div className="edit-modal">
+          <div className="modal-header">
+            <h2>근무지 편집</h2>
+            <button className="modal-close" onClick={onClose}>×</button>
+          </div>
+          <div className="modal-body">
+            <div className="edit-list">
+              {workers.map((worker, idx) => {
+                const globalIndex = allWorkers.findIndex(w => 
+                  w.근무자명 === worker.근무자명 && 
+                  w.근무지명 === worker.근무지명
+                );
+                
+                return (
+                  <div key={idx} className="edit-card">
+                    <div className="edit-card-title">{worker.근무지명}</div>
+                    <div className="edit-card-controls">
+                      <button
+                        className={`status-btn ${worker.근무지변동1 === '순환' ? 'active' : ''}`}
+                        onClick={() => onUpdateStatus(globalIndex, '순환')}
+                      >
+                        🔀 순환
+                      </button>
+                      <button
+                        className={`status-btn ${worker.근무지변동1 === '고정' ? 'active' : ''}`}
+                        onClick={() => onUpdateStatus(globalIndex, '고정')}
+                      >
+                        📌 고정
+                      </button>
+                      <button
+                        className={`status-btn ${worker.근무지변동1 === '공석' ? 'active' : ''}`}
+                        onClick={() => onUpdateStatus(globalIndex, '공석')}
+                      >
+                        🔲 공석
+                      </button>
+                    </div>
+                    <select
+                      className="worker-select"
+                      defaultValue={worker.근무자명}
+                      id={`worker-select-${idx}`}
+                    >
+                      <option value="">근무자 선택</option>
+                      {availableWorkers.map(name => (
+                        <option key={name} value={name}>{name}</option>
+                      ))}
+                    </select>
+                    <div className="date-input-group">
+                      <input
+                        type="date"
+                        value={changeDate}
+                        onChange={(e) => setChangeDate(e.target.value)}
+                      />
+                      <button
+                        onClick={() => {
+                          const select = document.getElementById(`worker-select-${idx}`);
+                          const newWorker = select.value;
+                          if (newWorker) {
+                            onUpdateWorker(worker, newWorker, changeDate);
+                            alert(`${changeDate}부터 ${newWorker}로 변경되었습니다.`);
+                          } else {
+                            alert('근무자를 선택해주세요.');
+                          }
+                        }}
+                      >
+                        적용
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function PartSelectorModal({ currentPart, currentArea, workers, onSelect, onClose }) {
+      const parts = [...new Set(workers.map(w => w.근무파트))].filter(Boolean);
+      const areas = [...new Set(workers.map(w => w.근무지구역))].filter(Boolean);
+      const [selectedPart, setSelectedPart] = useState(currentPart);
+      const [selectedArea, setSelectedArea] = useState(currentArea);
+
+      return (
+        <div className="modal" onClick={onClose}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>파트/구역 선택</h2>
+              <button className="modal-close" onClick={onClose}>×</button>
+            </div>
+            <div className="modal-body">
+              <div className="form-group">
+                <label>파트</label>
+                <div className="part-options">
+                  {parts.map(part => (
+                    <div
+                      key={part}
+                      className={`part-option ${selectedPart === part ? 'active' : ''}`}
+                      onClick={() => setSelectedPart(part)}
+                    >
+                      {part}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="form-group">
+                <label>구역</label>
+                <div className="part-options">
+                  {areas.map(area => (
+                    <div
+                      key={area}
+                      className={`part-option ${selectedArea === area ? 'active' : ''}`}
+                      onClick={() => setSelectedArea(area)}
+                    >
+                      {area}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <button className="btn" onClick={() => onSelect(selectedPart, selectedArea)}>
+                이동
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function DatePickerModal({ selectedDate, onSelect, onClose }) {
+      const [currentMonth, setCurrentMonth] = useState(new Date(selectedDate));
+      const year = currentMonth.getFullYear();
+      const month = currentMonth.getMonth();
+      const firstDay = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const days = [];
+      for (let i = 0; i < firstDay; i++) days.push(null);
+      for (let i = 1; i <= daysInMonth; i++) days.push(i);
+
+      return (
+        <div className="modal" onClick={onClose}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>날짜 선택</h2>
+              <button className="modal-close" onClick={onClose}>×</button>
+            </div>
+            <div className="modal-body">
+              <div className="month-nav">
+                <button onClick={() => setCurrentMonth(new Date(year, month - 1, 1))}>←</button>
+                <h3>{year}년 {month + 1}월</h3>
+                <button onClick={() => setCurrentMonth(new Date(year, month + 1, 1))}>→</button>
+              </div>
+              <div className="cal-header">
+                {['일', '월', '화', '수', '목', '금', '토'].map(day => (
+                  <div key={day} className="cal-day-name">{day}</div>
+                ))}
+              </div>
+              <div className="date-picker">
+                {days.map((day, idx) => {
+                  if (!day) return <div key={idx} className="date-picker-day disabled"></div>;
+                  const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                  const isSelected = dateStr === selectedDate;
+                  return (
+                    <div
+                      key={idx}
+                      className={`date-picker-day ${isSelected ? 'selected' : ''}`}
+                      onClick={() => onSelect(dateStr)}
+                    >
+                      {day}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="form-btns" style={{marginTop: '1rem'}}>
+                <button className="btn-cancel" onClick={onClose}>취소</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.render(<App />, document.getElementById('root'));
+  </script>
+</body>
+</html>
